@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ネオ恐竜ランナー</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f7f1df;color:#202020;font-family:system-ui,sans-serif;display:flex;justify-content:center;min-height:100vh}
+  .wrap{width:min(920px,96vw);padding:28px 0}
+  h1{margin:0 0 6px;font-size:28px}
+  .sub{margin:0 0 14px;color:#666}
+  .hud{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .pill{background:#fff;border:2px solid #222;border-radius:999px;padding:6px 12px;font-weight:700}
+  canvas{width:100%;height:auto;display:block;background:linear-gradient(#bfe9ff 0 68%,#f4e3b3 68%);border:3px solid #222;border-radius:14px;image-rendering:pixelated;touch-action:none}
+  .help{margin-top:10px;font-size:14px;color:#555}
+  button{margin-top:10px;border:2px solid #222;background:#fff;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer}
+  button:hover{background:#eee}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🦖 ネオ恐竜ランナー</h1>
+  <p class="sub">ジャンプして障害物を避けよう。たまに出る⭐を取るとボーナス！</p>
+  <div class="hud">
+    <div class="pill">スコア：<span id="score">0</span></div>
+    <div class="pill">ハイスコア：<span id="high">0</span></div>
+    <div class="pill">状態：<span id="state">準備OK</span></div>
+  </div>
+  <canvas id="game" width="900" height="360"></canvas>
+  <button id="restart">もう一度遊ぶ</button>
+  <div class="help">操作：<b>Space / ↑ / 画面タップ</b>でジャンプ　｜　<b>R</b>でリスタート</div>
+</div>
+
+<script>
+const c=document.getElementById("game"),ctx=c.getContext("2d");
+const scoreEl=document.getElementById("score"), highEl=document.getElementById("high"), stateEl=document.getElementById("state");
+const W=c.width,H=c.height, ground=300;
+let high=Number(localStorage.neoDinoHigh||0), score=0, running=false, gameOver=false;
+let speed=6, t=0, last=0, obstacles=[], stars=[], clouds=[];
+highEl.textContent=high;
+
+const dino={x:95,y:ground-54,w:48,h:54,vy:0,jumping:false};
+function reset(){
+  score=0; speed=6; t=0; obstacles=[]; stars=[]; clouds=[];
+  dino.y=ground-dino.h; dino.vy=0; dino.jumping=false;
+  running=true; gameOver=false; stateEl.textContent="GO!";
+  requestAnimationFrame(loop);
+}
+function jump(){
+  if(gameOver){reset();return}
+  if(!running) reset();
+  if(!dino.jumping){dino.vy=-14;dino.jumping=true}
+}
+function rectHit(a,b){
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+function spawnObstacle(){
+  const flying=Math.random()<0.22 && score>250;
+  obstacles.push(flying
+    ? {x:W+20,y:205,w:45,h:25,type:"bird"}
+    : {x:W+20,y:ground-(28+Math.random()*22),w:25+Math.random()*18,h:28+Math.random()*22,type:"cactus"});
+  if(Math.random()<0.28) stars.push({x:W+100,y:150+Math.random()*90,r:10});
+}
+function drawDino(){
+  ctx.fillStyle="#1f2937";
+  ctx.fillRect(dino.x+10,dino.y+14,30,34);
+  ctx.fillRect(dino.x+27,dino.y+5,22,22);
+  ctx.fillRect(dino.x+42,dino.y+10,16,9);
+  ctx.fillStyle="#fff";ctx.fillRect(dino.x+42,dino.y+10,5,5);
+  ctx.fillStyle="#1f2937";
+  ctx.fillRect(dino.x+5,dino.y+27,10,8);
+  ctx.fillRect(dino.x+15,dino.y+46,8,8);
+  ctx.fillRect(dino.x+34,dino.y+46,8,8);
+}
+function drawObstacle(o){
+  ctx.fillStyle=o.type==="bird"?"#6b21a8":"#166534";
+  if(o.type==="bird"){
+    ctx.fillRect(o.x,o.y+8,35,12);ctx.fillRect(o.x+25,o.y,16,10);ctx.fillRect(o.x+5,o.y+20,7,7);ctx.fillRect(o.x+30,o.y+20,7,7);
+  }else{
+    ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillRect(o.x-8,o.y+10,10,9);ctx.fillRect(o.x+o.w-2,o.y+5,10,9);
+  }
+}
+function drawStar(s){
+  ctx.fillStyle="#f59e0b";ctx.beginPath();
+  for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,r=i%2?s.r*.45:s.r;ctx.lineTo(s.x+Math.cos(a)*r,s.y+Math.sin(a)*r)}
+  ctx.closePath();ctx.fill();
+}
+function loop(now){
+  if(!running)return;
+  const dt=Math.min((now-last)/16.67,2); last=now;
+  t+=dt; score+=0.55*dt; speed=Math.min(13,6+score/700);
+  ctx.clearRect(0,0,W,H);
+
+  // clouds
+  if(Math.random()<0.015) clouds.push({x:W+40,y:45+Math.random()*90,w:55+Math.random()*55});
+  ctx.fillStyle="rgba(255,255,255,.8)";
+  clouds.forEach(cl=>{cl.x-=speed*.18*dt;ctx.beginPath();ctx.arc(cl.x,cl.y,18,0,7);ctx.arc(cl.x+20,cl.y-7,24,0,7);ctx.arc(cl.x+45,cl.y,17,0,7);ctx.fill()});
+  clouds=clouds.filter(cl=>cl.x>-100);
+
+  // ground
+  ctx.strokeStyle="#222";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,ground+2);ctx.lineTo(W,ground+2);ctx.stroke();
+  ctx.fillStyle="#9a7b43";
+  for(let x=-(t*speed)%40;x<W;x+=40)ctx.fillRect(x,ground+12,22,3);
+
+  dino.vy+=0.72*dt; dino.y+=dino.vy*dt;
+  if(dino.y>=ground-dino.h){dino.y=ground-dino.h;dino.vy=0;dino.jumping=false}
+  drawDino();
+
+  if(t>35){t=0;spawnObstacle()}
+  obstacles.forEach(o=>{o.x-=speed*dt;drawObstacle(o)});
+  obstacles=obstacles.filter(o=>o.x>-80);
+  stars.forEach(s=>{s.x-=speed*dt;drawStar(s)});
+  stars=stars.filter(s=>s.x>-30);
+
+  const hitbox={x:dino.x+7,y:dino.y+5,w:dino.w-10,h:dino.h-7};
+  for(const o of obstacles) if(rectHit(hitbox,o)){end();return}
+  stars=stars.filter(s=>{
+    const b={x:s.x-8,y:s.y-8,w:16,h:16};
+    if(rectHit(hitbox,b)){score+=100;return false} return true;
+  });
+
+  scoreEl.textContent=Math.floor(score);
+  requestAnimationFrame(loop);
+}
+function end(){
+  running=false;gameOver=true;
+  score=Math.floor(score);scoreEl.textContent=score;
+  if(score>high){high=score;localStorage.neoDinoHigh=high;highEl.textContent=high}
+  stateEl.textContent="GAME OVER";
+  ctx.fillStyle="rgba(255,255,255,.72)";ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#222";ctx.textAlign="center";
+  ctx.font="bold 42px system-ui";ctx.fillText("GAME OVER",W/2,145);
+  ctx.font="20px system-ui";ctx.fillText("Space / タップ / R でもう一度",W/2,185);
+  ctx.textAlign="left";
+}
+addEventListener("keydown",e=>{
+  if(["Space","ArrowUp"].includes(e.code)){e.preventDefault();jump()}
+  if(e.code==="KeyR")reset();
+});
+c.addEventListener("pointerdown",jump);
+document.getElementById("restart").onclick=reset;
+reset();
+</script>
+</body>
+</html>
